@@ -12462,6 +12462,10 @@ function productionStewardHostService(): StewardHostService {
     listLocalSessions: listStewardLocalSessions,
     readLocalSessionMessages: readStewardLocalMessages,
     platformCredentialsUrl: () => platformCredentialsUrl({ binding: readStewardPlatformBinding() }),
+    board: {
+      snapshot: query => decisionBoardService?.snapshotForSteward(query),
+      prState: ref => decisionBoardService?.prStateForSteward(ref) ?? Promise.resolve(undefined),
+    },
     platform: {
       sessions: filter => readPlatformOwnerSessions(filter, { binding: readStewardPlatformBinding() }),
       messages: input => readPlatformOwnerSessionMessages(input, { binding: readStewardPlatformBinding() }),

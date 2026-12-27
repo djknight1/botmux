@@ -23,6 +23,7 @@ let handle: IpcServerHandle;
 let active: any;
 let other: any;
 let listLocalSessions: ReturnType<typeof vi.fn>;
+let boardSnapshot: ReturnType<typeof vi.fn>;
 let send: ReturnType<typeof vi.fn>;
 
 beforeEach(async () => {
@@ -36,6 +37,7 @@ beforeEach(async () => {
   };
   vi.spyOn(workerPool, 'findActiveBySessionId').mockImplementation(id => id === SID ? active : id === OTHER_SID ? other : undefined);
   listLocalSessions = vi.fn(async () => []);
+  boardSnapshot = vi.fn(() => ({ items: [], pendingDecisions: [] }));
   send = vi.fn(async () => ({ ok: true, messageId: 'om_sent' }));
   setStewardHostService(new StewardHostService({
     bot: () => ({ larkAppId: APP, larkAppSecret: '', steward: { enabled: true, chatId: 'oc_steward' } }),
@@ -44,6 +46,7 @@ beforeEach(async () => {
     listLocalSessions,
     readLocalSessionMessages: async () => ({ status: 404, body: { ok: false, error: 'session_not_found' } }),
     platformCredentialsUrl: () => null,
+    board: { snapshot: boardSnapshot },
     send,
   }));
   setLarkAppId(APP);
@@ -105,6 +108,20 @@ describe('Steward daemon IPC authority', () => {
     expect(listLocalSessions).not.toHaveBeenCalled();
   });
 
+  it('applies the same live-turn authority to snapshots before touching the board', async () => {
+    const denied = await post({ body: { action: 'snapshot' } });
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toMatchObject({ ok: false, error: 'origin_unproven' });
+    expect(boardSnapshot).not.toHaveBeenCalled();
+
+    const accepted = await post({ capability: CAP, body: { action: 'snapshot', messagePreviewChars: 0 } });
+    expect(accepted.status).toBe(200);
+    expect(await accepted.json()).toMatchObject({
+      ok: true, kind: 'steward_task_snapshot', schemaVersion: 1, scope: 'local',
+      overview: { total: 0, pendingDecisions: 0 }, items: [],
+    });
+    expect(boardSnapshot).toHaveBeenCalledOnce();
+  });
   it('requires live-turn proof even when the caller has host HMAC', async () => {
     const denied = await post({ host: true });
     expect(denied.status).toBe(403);
